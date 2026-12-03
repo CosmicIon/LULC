@@ -1,0 +1,62 @@
+project:
+  name: "LULC-DeepGlobe-Benchmark"
+  seed: 42
+
+paths:
+  kaggle_input: "/kaggle/input/deepglobe-land-cover-classification-dataset"
+  local_dataset: "dataset/archive"
+  splits_csv: "data/splits/deepglobe_splits.csv"
+  split_summary_json: "data/splits/split_summary.json"
+  class_weights_json: "data/splits/class_weights.json"
+  processed_tiles_dir: "data/processed/tiles_512"
+  outputs_dir: "outputs"
+
+taxonomy:
+  num_classes: 6
+  ignore_index: 255
+  class_names:
+    - "Urban"
+    - "Agriculture"
+    - "Rangeland"
+    - "Forest"
+    - "Water"
+    - "Barren Land"
+  original_names:
+    - "urban_land"
+    - "agriculture_land"
+    - "rangeland"
+    - "forest_land"
+    - "water"
+    - "barren_land"
+  synopsis_class_indices: [0, 1, 3, 4, 5]  # Urban, Agriculture, Forest, Water, Barren Land
+  rgb_palette:
+    0: [0, 255, 255]     # urban_land -> Urban
+    1: [255, 255, 0]     # agriculture_land -> Agriculture
+    2: [255, 0, 255]     # rangeland -> Rangeland
+    3: [0, 255, 0]       # forest_land -> Forest
+    4: [0, 0, 255]       # water -> Water
+    5: [255, 255, 255]   # barren_land -> Barren Land
+    255: [0, 0, 0]       # unknown -> ignore_index
+
+splitting:
+  train_ratio: 0.70
+  val_ratio: 0.15
+  test_ratio: 0.15
+  minority_presence_threshold: 0.005  # >=0.5% valid pixels marks presence for stratification
+
+tiling:
+  image_size: 2448
+  patch_size: 512
+  stride: 484  # 4 * 484 + 512 = 2448 exact 5x5 grid coverage
+
+preprocessing:
+  imagenet_mean: [0.485, 0.456, 0.406]
+  imagenet_std: [0.229, 0.224, 0.225]
+  batch_size: 8
+  num_workers: 2
+
+class_weighting:
+  method: "inverse_sqrt"
+  eps: 1.0e-6
+  min_weight: 0.3
+  max_weight: 3.0

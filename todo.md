@@ -1,0 +1,82 @@
+# Project Master Checklist (`todo.md`)
+
+**Project:** Impact of Urbanization on Land Use Land Cover (LULC) Change Using Machine Learning, Remote Sensing and GIS Techniques  
+**Team ID:** `MP2026CSE70` | **Platform:** Kaggle Notebooks (Primary) & Google Colab (Fallback)
+
+---
+
+## Phase 1 — Repository & Dataset Audit ✅
+- [x] Read and analyze [Major Project Synopsisfinal.pdf](Major%20Project%20Synopsisfinal.pdf) (5 target classes, multi-temporal, LST/ESV objectives)
+- [x] Audit repository structure, `.gitignore`, and Git status
+- [x] Inspect downloaded DeepGlobe dataset (`metadata.csv`, `class_dict.csv`, `train/`, `valid/`, `test/`)
+- [x] Verify image/mask correspondence, dimensions (`2448×2448`), file integrity, and zero duplicates
+- [x] Scan all 803 training masks (`4,812,141,312` pixels) for exact RGB class distribution
+- [x] Audit reference Kaggle notebook (`balraj98/deepglobe-land-cover-classification-deeplabv3`) and document outdated APIs & methodological bugs
+- [x] Propose class-mapping options between 7 DeepGlobe classes and 5 synopsis classes
+
+## Phase 2 — Experimental Design ✅
+- [x] Finalize Option B taxonomy (`0–5` valid classes, `unknown=255` ignore index, dual 6-class & 5-class reporting) in [research/class_taxonomy.md](research/class_taxonomy.md)
+- [x] Define leakage-free `70/15/15` (`562/120/121`) tile-level stratified split & `512×512` stride-484 grid tiling
+- [x] Define preprocessing, Albumentations 2.x augmentations, and 30-dim Traditional ML feature pipeline
+- [x] Select model portfolio across Traditional ML (RF, XGBoost, SVM), CNNs (FCN, U-Net, DeepLabV3+), and Transformers (SegFormer, Swin-UPerNet)
+- [x] Define loss function (`0.5 * WeightedCE + 0.5 * MultiClassDice`), AMP, LR schedule, and 9 evaluation metrics + compute stats
+- [x] Design Kaggle checkpointing, resume strategy, and experiment registry in [research/experimental_design.md](research/experimental_design.md)
+- [x] Update [.gitignore](.gitignore), [README.md](README.md), and create [research/experiment_log.md](research/experiment_log.md)
+
+## Phase 3 — Dataset Pipeline 🔄 (In Progress)
+- [x] Create `requirements.txt` and `configs/base.yaml`
+- [x] Implement `src/utils/reproducibility.py` (seed management, Kaggle/Colab/Local path resolver)
+- [x] Implement `src/data/taxonomy.py` (RGB <-> canonical ID conversion, palette validation, train-only class weight computation)
+- [x] Implement `src/data/splits.py` (stratified tile-level 70/15/15 splitter + manifest I/O)
+- [x] Implement `src/data/tiling.py` (deterministic 5×5 `512×512` stride-484 tiler & manifest generator)
+- [x] Implement `src/data/transforms.py` and `src/data/dataset.py` (Albumentations 2.x + PyTorch `Dataset` + DataLoader factory)
+- [x] Implement `src/data/validation.py` (leakage assertions, shape/dtype/label domain checks)
+- [x] Implement `src/visualization/eda.py` (class distribution, split balance, sample & augmented patch overlays)
+- [x] Create `notebooks/01_dataset_exploration_and_prep.ipynb` for Kaggle execution
+- [ ] **User Action:** Run `01_dataset_exploration_and_prep.ipynb` on Kaggle and verify outputs (`deepglobe_splits.csv`, `split_summary.json`, `class_weights.json`, EDA figures)
+
+## Phase 4 — Traditional ML Experiments (Group A) ⏳
+- [ ] Implement `src/data/features.py` (30-dim spectral, index, spatial context, and Gabor/local texture feature extractor)
+- [ ] Implement stratified training pixel sampler strictly from the `562` train tiles (`300k` balanced pixels + `60k` SVM subset)
+- [ ] Implement `src/models/traditional_ml.py` (Random Forest, XGBoost GPU `hist`, RBF-SVM + Nyström-SVM)
+- [ ] Implement dense tiled pixel-wise test inference on all `121` full `2448×2448` test tiles
+- [ ] Implement shared `src/evaluation/metrics.py` & `src/evaluation/registry.py`
+- [ ] Create `notebooks/02_traditional_ml.ipynb`
+- [ ] **User Action:** Run `02_traditional_ml.ipynb` on Kaggle and review ML-01..ML-03 test metrics
+
+## Phase 5 — Deep Learning Experiments (Group B) ⏳
+- [ ] Implement `src/training/losses.py` (Weighted Cross-Entropy + Multi-Class Dice Loss with `ignore_index=255`)
+- [ ] Implement `src/training/engine.py` (AMP training loop, cosine warmup scheduler, early stopping, `last_checkpoint.pth` resume, `best_model.pth` saving)
+- [ ] Implement sliding-window full-tile (`2448×2448`) validation & test evaluator with probability overlap averaging
+- [ ] Implement `src/models/cnn_models.py` (`DeepLabV3+`, `U-Net`, `FCN-ResNet50`)
+- [ ] Create `notebooks/03_deeplabv3plus.ipynb` (mandatory model first, upgraded from `balraj98`)
+- [ ] **User Action:** Run `03_deeplabv3plus.ipynb` on Kaggle GPU and verify checkpointing & test metrics
+- [ ] Create `notebooks/04_unet_fcn.ipynb` (`U-Net` + `FCN-ResNet50`)
+- [ ] **User Action:** Run `04_unet_fcn.ipynb` on Kaggle GPU and log results
+
+## Phase 6 — Transformer Experiments (Group C) ⏳
+- [ ] Implement `src/models/transformer_models.py` (`SegFormer mit-b2`, `Swin-UPerNet swin-tiny` with logit upsampling & ImageNet-1k encoder init)
+- [ ] Create `notebooks/05_segformer.ipynb` (Priority 1 Transformer)
+- [ ] **User Action:** Run `05_segformer.ipynb` on Kaggle GPU and log results
+- [ ] Create `notebooks/06_swin_upernet.ipynb` (Priority 2 Transformer)
+- [ ] **User Action:** Run `06_swin_upernet.ipynb` on Kaggle GPU and log results
+
+## Phase 7 — Model Comparison & Best Model Selection ⏳
+- [ ] Consolidate `experiment_registry.csv` across all 8+ experiments (Groups A, B, C)
+- [ ] Implement `src/visualization/comparison.py` (mIoU & F1 bar charts, per-class radar/grouped charts, loss/IoU learning curves, normalized confusion matrices, efficiency vs. mIoU Pareto plots, side-by-side prediction comparisons)
+- [ ] Create `notebooks/07_model_comparison.ipynb`
+- [ ] **User Action:** Run `07_model_comparison.ipynb` and select the best-performing model with statistical & qualitative evidence
+
+## Phase 8 — Research Paper Preparation ⏳
+- [ ] Generate publication-quality tables (Markdown & LaTeX) and 300-DPI figures from actual experimental logs
+- [ ] Prepare paper sections in `research/paper_draft.md` (Abstract through Conclusion, grounded strictly in verified metrics)
+- [ ] Verify genuine academic citations (DOIs, authors, venues) for DeepGlobe, DeepLabV3+, U-Net, FCN, SegFormer, Swin, and remote sensing literature
+- [ ] Document error analysis, class imbalance effects, and limitations
+
+## Phase 9 — Multi-Temporal Urbanization, LST, ESV & GIS Study ⏳
+- [ ] Select geographical study area (e.g., Dehradun / target Indian urban corridor) and historical vs. recent time periods
+- [ ] Acquire cloud-free multi-temporal imagery via Google Earth Engine & `geemap` (Landsat / Sentinel-2)
+- [ ] Address sensor/spatial domain adaptation between DeepGlobe (50 cm RGB) and multispectral GEE imagery
+- [ ] Generate multi-temporal LULC maps and compute transition matrices (urban expansion vs. forest/agriculture/water/barren conversion)
+- [ ] Compute Land Surface Temperature (LST) and Ecosystem Service Value (ESV) changes across periods
+- [ ] Analyze human & environmental drivers and produce final GIS maps
