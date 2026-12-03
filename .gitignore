@@ -1,0 +1,35 @@
+# Raw dataset (local copy; on Kaggle mounted via /kaggle/input)
+dataset/
+data/raw/
+data/processed/
+
+# Model checkpoints, weights, and generated experiment artifacts
+outputs/
+*.pth
+*.pt
+*.ckpt
+*.safetensors
+*.joblib
+*.pkl
+*.onnx
+
+# Python & Jupyter artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.ipynb_checkpoints/
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Kaggle / Colab temporary downloads
+kaggle.json
+*.zip
+*.tar.gz
