@@ -23,7 +23,7 @@
 - [x] Design Kaggle checkpointing, resume strategy, and experiment registry in [research/experimental_design.md](research/experimental_design.md)
 - [x] Update [.gitignore](.gitignore), [README.md](README.md), and create [research/experiment_log.md](research/experiment_log.md)
 
-## Phase 3 — Dataset Pipeline 🔄 (In Progress)
+## Phase 3 — Dataset Pipeline ✅
 - [x] Create `requirements.txt` and `configs/base.yaml`
 - [x] Implement `src/utils/reproducibility.py` (seed management, Kaggle/Colab/Local path resolver)
 - [x] Implement `src/data/taxonomy.py` (RGB <-> canonical ID conversion, palette validation, train-only class weight computation)
@@ -33,9 +33,9 @@
 - [x] Implement `src/data/validation.py` (leakage assertions, shape/dtype/label domain checks)
 - [x] Implement `src/visualization/eda.py` (class distribution, split balance, sample & augmented patch overlays)
 - [x] Create `notebooks/01_dataset_exploration_and_prep.ipynb` for Kaggle execution
-- [ ] **User Action:** Run `01_dataset_exploration_and_prep.ipynb` on Kaggle and verify outputs (`deepglobe_splits.csv`, `split_summary.json`, `class_weights.json`, EDA figures)
+- [x] **User Action:** Run `01_dataset_exploration_and_prep.ipynb` on Kaggle and verify outputs (`562/120/121` split, max drift `1.33%`, `class_weights.json`)
 
-## Phase 4 — Traditional ML Experiments (Group A) ⏳
+## Phase 4 — Traditional ML Experiments (Group A) 🔄 (In Progress)
 - [ ] Implement `src/data/features.py` (30-dim spectral, index, spatial context, and Gabor/local texture feature extractor)
 - [ ] Implement stratified training pixel sampler strictly from the `562` train tiles (`300k` balanced pixels + `60k` SVM subset)
 - [ ] Implement `src/models/traditional_ml.py` (Random Forest, XGBoost GPU `hist`, RBF-SVM + Nyström-SVM)

@@ -1,0 +1,236 @@
+"""Traditional Machine Learning models and dense quadrant pixel inference."""
+
+from __future__ import annotations
+
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+import cv2
+import joblib
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.kernel_approximation import Nystroem
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVC
+from tqdm import tqdm
+from xgboost import XGBClassifier
+
+from src.data.features import FEATURE_NAMES, extract_pixel_features
+from src.data.taxonomy import rgb_mask_to_id
+from src.evaluation.metrics import SegmentationEvaluator
+
+
+def build_ml_model(model_key: str, params: Dict[str, Any], seed: int = 42, use_gpu: bool = False):
+    """Instantiate a scikit-learn / XGBoost pipeline with StandardScaler."""
+    if model_key == "random_forest":
+        clf = RandomForestClassifier(
+            n_estimators=params.get("n_estimators", 120),
+            max_depth=params.get("max_depth", 20),
+            min_samples_leaf=params.get("min_samples_leaf", 8),
+            max_features=params.get("max_features", "sqrt"),
+            n_jobs=-1,
+            random_state=seed,
+        )
+        return Pipeline([("scaler", StandardScaler()), ("clf", clf)])
+
+    if model_key == "xgboost":
+        device = "cuda" if use_gpu else "cpu"
+        clf = XGBClassifier(
+            n_estimators=params.get("n_estimators", 350),
+            max_depth=params.get("max_depth", 8),
+            learning_rate=params.get("learning_rate", 0.08),
+            subsample=params.get("subsample", 0.8),
+            colsample_bytree=params.get("colsample_bytree", 0.8),
+            tree_method="hist",
+            device=device,
+            eval_metric="mlogloss",
+            random_state=seed,
+            n_jobs=-1,
+        )
+        return Pipeline([("scaler", StandardScaler()), ("clf", clf)])
+
+    if model_key == "svm_nystrom":
+        return Pipeline(
+            [
+                ("scaler", StandardScaler()),
+                (
+                    "nystroem",
+                    Nystroem(
+                        kernel="rbf",
+                        gamma=params.get("gamma", "scale"),
+                        n_components=params.get("n_components", 512),
+                        random_state=seed,
+                    ),
+                ),
+                (
+                    "clf",
+                    LogisticRegression(
+                        C=params.get("C", 1.5),
+                        max_iter=params.get("max_iter", 500),
+                        n_jobs=-1,
+                        random_state=seed,
+                    ),
+                ),
+            ]
+        )
+
+    if model_key == "svm_exact":
+        return Pipeline(
+            [
+                ("scaler", StandardScaler()),
+                (
+                    "clf",
+                    SVC(
+                        kernel="rbf",
+                        C=params.get("C", 3.0),
+                        gamma=params.get("gamma", "scale"),
+                        random_state=seed,
+                    ),
+                ),
+            ]
+        )
+
+    raise ValueError(f"Unknown Traditional ML model_key: {model_key}")
+
+
+def count_ml_model_complexity(model: Pipeline, ckpt_path: Path) -> Dict[str, Any]:
+    """Estimate effective parameters / leaf nodes and serialized checkpoint size in MB."""
+    clf = model.named_steps["clf"]
+    n_params = 0
+    if isinstance(clf, RandomForestClassifier):
+        n_params = int(sum(est.tree_.node_count for est in clf.estimators_))
+    elif isinstance(clf, XGBClassifier):
+        booster = clf.get_booster()
+        n_params = int(sum(len(tree.splitlines()) for tree in booster.get_dump()))
+    elif isinstance(clf, LogisticRegression):
+        n_params = int(clf.coef_.size + clf.intercept_.size)
+        if "nystroem" in model.named_steps:
+            n_params += int(model.named_steps["nystroem"].components_.size)
+    elif isinstance(clf, SVC):
+        n_params = int(clf.support_vectors_.size + clf.dual_coef_.size + clf.intercept_.size)
+
+    size_mb = ckpt_path.stat().st_size / (1024.0 * 1024.0) if ckpt_path.exists() else 0.0
+    return {"num_params": n_params, "model_size_mb": round(size_mb, 3)}
+
+
+def get_feature_importance_df(model: Pipeline) -> Optional[pd.DataFrame]:
+    """Extract normalized feature importances for tree-based pipelines."""
+    clf = model.named_steps["clf"]
+    if not hasattr(clf, "feature_importances_"):
+        return None
+    imp = np.asarray(clf.feature_importances_, dtype=np.float64)
+    return (
+        pd.DataFrame({"feature": FEATURE_NAMES, "importance": imp})
+        .sort_values("importance", ascending=False)
+        .reset_index(drop=True)
+    )
+
+
+def predict_full_image_dense(
+    model: Pipeline,
+    image_rgb: np.ndarray,
+    block_size: int = 1224,
+    halo: int = 16,
+    chunk_rows: int = 400_000,
+) -> np.ndarray:
+    """Produce a dense (H, W) uint8 prediction map using haloed blocks to bound RAM."""
+    h, w = image_rgb.shape[:2]
+    pred_map = np.zeros((h, w), dtype=np.uint8)
+
+    for y0 in range(0, h, block_size):
+        y1 = min(y0 + block_size, h)
+        hy0 = max(0, y0 - halo)
+        hy1 = min(h, y1 + halo)
+        for x0 in range(0, w, block_size):
+            x1 = min(x0 + block_size, w)
+            hx0 = max(0, x0 - halo)
+            hx1 = min(w, x1 + halo)
+
+            sub_rgb = image_rgb[hy0:hy1, hx0:hx1]
+            sub_feats = extract_pixel_features(sub_rgb)
+
+            # Crop back to exact non-overlapping block region
+            iy0, iy1 = y0 - hy0, y1 - hy0
+            ix0, ix1 = x0 - hx0, x1 - hx0
+            block_feats = sub_feats[iy0:iy1, ix0:ix1].reshape(-1, len(FEATURE_NAMES))
+
+            bh, bw = y1 - y0, x1 - x0
+            preds = np.empty(block_feats.shape[0], dtype=np.uint8)
+            for s in range(0, block_feats.shape[0], chunk_rows):
+                e = min(s + chunk_rows, block_feats.shape[0])
+                preds[s:e] = model.predict(block_feats[s:e]).astype(np.uint8)
+
+            pred_map[y0:y1, x0:x1] = preds.reshape(bh, bw)
+
+    return pred_map
+
+
+def evaluate_ml_on_probe(
+    model: Pipeline,
+    X: np.ndarray,
+    y: np.ndarray,
+    chunk_rows: int = 100_000,
+) -> Dict[str, Any]:
+    """Evaluate an ML pipeline on a pre-extracted stratified pixel feature matrix."""
+    preds = np.empty(len(y), dtype=np.int64)
+    for s in range(0, len(y), chunk_rows):
+        e = min(s + chunk_rows, len(y))
+        preds[s:e] = model.predict(X[s:e]).astype(np.int64)
+    evaluator = SegmentationEvaluator()
+    evaluator.update(preds, y.astype(np.int64))
+    return evaluator.compute()
+
+
+def evaluate_ml_on_split(
+    model: Pipeline,
+    splits_df: pd.DataFrame,
+    split_name: str,
+    dataset_root: str | Path,
+    sample_save_dir: Optional[Path] = None,
+    sample_image_ids: Optional[List[int]] = None,
+) -> Tuple[Dict[str, Any], float]:
+    """Evaluate a pixel-wise ML model densely on every full tile in a split."""
+    sub_df = splits_df[splits_df["split"] == split_name].reset_index(drop=True)
+    root = Path(dataset_root)
+    evaluator = SegmentationEvaluator()
+    sample_id_set = set(sample_image_ids or [])
+
+    from src.evaluation.registry import save_prediction_overlay
+
+    t0 = time.perf_counter()
+    for _, row in tqdm(sub_df.iterrows(), total=len(sub_df), desc=f"Dense eval ({split_name})"):
+        image_id = int(row["image_id"])
+        sat_rgb = cv2.cvtColor(cv2.imread(str(root / row["sat_image_path"])), cv2.COLOR_BGR2RGB)
+        mask_rgb = cv2.cvtColor(cv2.imread(str(root / row["mask_path"])), cv2.COLOR_BGR2RGB)
+        gt_id = rgb_mask_to_id(mask_rgb, strict=True)
+
+        pred_id = predict_full_image_dense(model, sat_rgb)
+        evaluator.update(pred_id, gt_id)
+
+        if sample_save_dir is not None and image_id in sample_id_set:
+            save_prediction_overlay(
+                sat_rgb,
+                gt_id,
+                pred_id,
+                out_path=sample_save_dir / f"tile_{image_id}.png",
+                title=f"Tile {image_id} ({split_name})",
+            )
+
+    elapsed = time.perf_counter() - t0
+    sec_per_tile = elapsed / max(len(sub_df), 1)
+    return evaluator.compute(), sec_per_tile
+
+
+def save_ml_model(model: Pipeline, out_path: str | Path) -> Path:
+    path = Path(out_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(model, path, compress=3)
+    return path
+
+
+def load_ml_model(model_path: str | Path) -> Pipeline:
+    return joblib.load(model_path)

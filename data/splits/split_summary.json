@@ -1,0 +1,78 @@
+{
+  "seed": 42,
+  "total_labeled_tiles": 803,
+  "splits": {
+    "train": {
+      "num_tiles": 562,
+      "valid_pixels": 3366301449,
+      "unknown_pixels": 1598199,
+      "class_pixel_counts": {
+        "Urban": 347903190,
+        "Agriculture": 1950404748,
+        "Rangeland": 283364579,
+        "Forest": 375276932,
+        "Water": 119842456,
+        "Barren Land": 289509544
+      },
+      "class_share_pct": {
+        "Urban": 10.3349,
+        "Agriculture": 57.9391,
+        "Rangeland": 8.4177,
+        "Forest": 11.148,
+        "Water": 3.5601,
+        "Barren Land": 8.6002
+      }
+    },
+    "val": {
+      "num_tiles": 120,
+      "valid_pixels": 718462762,
+      "unknown_pixels": 661718,
+      "class_pixel_counts": {
+        "Urban": 84007601,
+        "Agriculture": 413835817,
+        "Rangeland": 64725708,
+        "Forest": 83167667,
+        "Water": 15075742,
+        "Barren Land": 57650227
+      },
+      "class_share_pct": {
+        "Urban": 11.6927,
+        "Agriculture": 57.6002,
+        "Rangeland": 9.0089,
+        "Forest": 11.5758,
+        "Water": 2.0983,
+        "Barren Land": 8.0241
+      }
+    },
+    "test": {
+      "num_tiles": 121,
+      "valid_pixels": 724914495,
+      "unknown_pixels": 202689,
+      "class_pixel_counts": {
+        "Urban": 87967048,
+        "Agriculture": 414104692,
+        "Rangeland": 60169592,
+        "Forest": 78682906,
+        "Water": 24485866,
+        "Barren Land": 59504391
+      },
+      "class_share_pct": {
+        "Urban": 12.1348,
+        "Agriculture": 57.1246,
+        "Rangeland": 8.3002,
+        "Forest": 10.8541,
+        "Water": 3.3778,
+        "Barren Land": 8.2085
+      }
+    }
+  },
+  "max_class_share_drift_pct": 1.3258,
+  "overall_class_share_pct": {
+    "Urban": 10.809,
+    "Agriculture": 57.7657,
+    "Rangeland": 8.4883,
+    "Forest": 11.1676,
+    "Water": 3.3142,
+    "Barren Land": 8.4551
+  }
+}

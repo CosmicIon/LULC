@@ -60,3 +60,6 @@ class_weighting:
   eps: 1.0e-6
   min_weight: 0.3
   max_weight: 3.0
+
+evaluation:
+  qualitative_test_ids: [309818, 533952, 829962, 457070]

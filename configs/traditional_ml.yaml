@@ -1,0 +1,46 @@
+sampling:
+  train_samples_per_class: 50000     # 300,000 balanced training pixels total
+  svm_exact_samples_per_class: 10000 # 60,000 subset for exact RBF-SVM probe
+  val_probe_samples_per_class: 30000 # 180,000 validation pixels for fast model probe
+  border_margin: 12
+
+models:
+  ml_01_rf:
+    exp_id: "ml_01_rf_30feat_seed42"
+    model_key: "random_forest"
+    architecture: "RandomForest"
+    backbone: "30-dim Spectral+Spatial+Texture"
+    params:
+      n_estimators: 120
+      max_depth: 20
+      min_samples_leaf: 8
+      max_features: "sqrt"
+
+  ml_02_xgb:
+    exp_id: "ml_02_xgb_30feat_seed42"
+    model_key: "xgboost"
+    architecture: "XGBoost-Hist"
+    backbone: "30-dim Spectral+Spatial+Texture"
+    params:
+      n_estimators: 350
+      max_depth: 8
+      learning_rate: 0.08
+      subsample: 0.8
+      colsample_bytree: 0.8
+
+  ml_03_svm:
+    exp_id: "ml_03_svm_nystrom_30feat_seed42"
+    model_key: "svm_nystrom"
+    architecture: "SVM-RBF-Nystrom"
+    backbone: "30-dim Spectral+Spatial+Texture"
+    params:
+      gamma: "scale"
+      n_components: 512
+      C: 1.5
+      max_iter: 500
+
+  ml_03_svm_exact_probe:
+    model_key: "svm_exact"
+    params:
+      gamma: "scale"
+      C: 3.0
