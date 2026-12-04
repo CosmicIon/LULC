@@ -135,11 +135,20 @@ def predict_full_image_dense(
     image_rgb: np.ndarray,
     block_size: int = 1224,
     halo: int = 16,
-    chunk_rows: int = 400_000,
+    chunk_rows: Optional[int] = None,
+    eval_stride: int = 1,
 ) -> np.ndarray:
-    """Produce a dense (H, W) uint8 prediction map using haloed blocks to bound RAM."""
+    """Produce a dense (H, W) uint8 prediction map using haloed blocks to bound RAM.
+
+    When eval_stride > 1, full-resolution features are extracted at 1x1 scale,
+    predicted on the strided subgrid, and nearest-upsampled back to (H, W).
+    """
     h, w = image_rgb.shape[:2]
     pred_map = np.zeros((h, w), dtype=np.uint8)
+
+    if chunk_rows is None:
+        # Nystrom computes an (N, n_components) float64 kernel matrix; bound chunk size for RAM
+        chunk_rows = 150_000 if "nystroem" in model.named_steps else 1_500_000
 
     for y0 in range(0, h, block_size):
         y1 = min(y0 + block_size, h)
@@ -156,17 +165,56 @@ def predict_full_image_dense(
             # Crop back to exact non-overlapping block region
             iy0, iy1 = y0 - hy0, y1 - hy0
             ix0, ix1 = x0 - hx0, x1 - hx0
-            block_feats = sub_feats[iy0:iy1, ix0:ix1].reshape(-1, len(FEATURE_NAMES))
-
+            block_grid = sub_feats[iy0:iy1, ix0:ix1]
             bh, bw = y1 - y0, x1 - x0
+
+            if eval_stride > 1:
+                block_grid = block_grid[::eval_stride, ::eval_stride]
+            sh, sw = block_grid.shape[:2]
+            block_feats = block_grid.reshape(-1, len(FEATURE_NAMES))
+
             preds = np.empty(block_feats.shape[0], dtype=np.uint8)
             for s in range(0, block_feats.shape[0], chunk_rows):
                 e = min(s + chunk_rows, block_feats.shape[0])
                 preds[s:e] = model.predict(block_feats[s:e]).astype(np.uint8)
 
-            pred_map[y0:y1, x0:x1] = preds.reshape(bh, bw)
+            block_pred = preds.reshape(sh, sw)
+            if eval_stride > 1:
+                block_pred = cv2.resize(block_pred, (bw, bh), interpolation=cv2.INTER_NEAREST)
+
+            pred_map[y0:y1, x0:x1] = block_pred
 
     return pred_map
+
+
+def verify_stride_equivalence(
+    model: Pipeline,
+    splits_df: pd.DataFrame,
+    dataset_root: str | Path,
+    eval_stride: int = 2,
+    n_tiles: int = 5,
+    split_name: str = "val",
+) -> Dict[str, float]:
+    """Compare stride=1 vs eval_stride mIoU on a small tile subset to document trade-off."""
+    sub_df = splits_df[splits_df["split"] == split_name].head(n_tiles)
+    root = Path(dataset_root)
+    ev1, evs = SegmentationEvaluator(), SegmentationEvaluator()
+
+    for _, row in sub_df.iterrows():
+        sat_rgb = cv2.cvtColor(cv2.imread(str(root / row["sat_image_path"])), cv2.COLOR_BGR2RGB)
+        mask_rgb = cv2.cvtColor(cv2.imread(str(root / row["mask_path"])), cv2.COLOR_BGR2RGB)
+        gt_id = rgb_mask_to_id(mask_rgb, strict=True)
+        ev1.update(predict_full_image_dense(model, sat_rgb, eval_stride=1), gt_id)
+        evs.update(predict_full_image_dense(model, sat_rgb, eval_stride=eval_stride), gt_id)
+
+    m1 = ev1.compute()["miou_6cls"]
+    ms = evs.compute()["miou_6cls"]
+    return {
+        "n_tiles": int(len(sub_df)),
+        "miou_stride1": round(float(m1), 5),
+        f"miou_stride{eval_stride}": round(float(ms), 5),
+        "abs_diff": round(abs(float(m1) - float(ms)), 5),
+    }
 
 
 def evaluate_ml_on_probe(
@@ -192,6 +240,7 @@ def evaluate_ml_on_split(
     dataset_root: str | Path,
     sample_save_dir: Optional[Path] = None,
     sample_image_ids: Optional[List[int]] = None,
+    eval_stride: int = 1,
 ) -> Tuple[Dict[str, Any], float]:
     """Evaluate a pixel-wise ML model densely on every full tile in a split."""
     sub_df = splits_df[splits_df["split"] == split_name].reset_index(drop=True)
@@ -202,13 +251,13 @@ def evaluate_ml_on_split(
     from src.evaluation.registry import save_prediction_overlay
 
     t0 = time.perf_counter()
-    for _, row in tqdm(sub_df.iterrows(), total=len(sub_df), desc=f"Dense eval ({split_name})"):
+    for _, row in tqdm(sub_df.iterrows(), total=len(sub_df), desc=f"Dense eval ({split_name}, stride={eval_stride})"):
         image_id = int(row["image_id"])
         sat_rgb = cv2.cvtColor(cv2.imread(str(root / row["sat_image_path"])), cv2.COLOR_BGR2RGB)
         mask_rgb = cv2.cvtColor(cv2.imread(str(root / row["mask_path"])), cv2.COLOR_BGR2RGB)
         gt_id = rgb_mask_to_id(mask_rgb, strict=True)
 
-        pred_id = predict_full_image_dense(model, sat_rgb)
+        pred_id = predict_full_image_dense(model, sat_rgb, eval_stride=eval_stride)
         evaluator.update(pred_id, gt_id)
 
         if sample_save_dir is not None and image_id in sample_id_set:

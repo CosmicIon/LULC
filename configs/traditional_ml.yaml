@@ -10,10 +10,11 @@ models:
     model_key: "random_forest"
     architecture: "RandomForest"
     backbone: "30-dim Spectral+Spatial+Texture"
+    eval_stride: 2  # Predict on 1224x1224 subgrid of 2448x2448 features, nearest-upsample to 2448x2448 (~8-10x faster on CPU)
     params:
-      n_estimators: 120
-      max_depth: 20
-      min_samples_leaf: 8
+      n_estimators: 80
+      max_depth: 16
+      min_samples_leaf: 16
       max_features: "sqrt"
 
   ml_02_xgb:
@@ -21,8 +22,9 @@ models:
     model_key: "xgboost"
     architecture: "XGBoost-Hist"
     backbone: "30-dim Spectral+Spatial+Texture"
+    eval_stride: 1  # Full 2448x2448 resolution (GPU accelerated)
     params:
-      n_estimators: 350
+      n_estimators: 300
       max_depth: 8
       learning_rate: 0.08
       subsample: 0.8
@@ -33,9 +35,10 @@ models:
     model_key: "svm_nystrom"
     architecture: "SVM-RBF-Nystrom"
     backbone: "30-dim Spectral+Spatial+Texture"
+    eval_stride: 2  # Predict on 1224x1224 subgrid of 2448x2448 features, nearest-upsample to 2448x2448
     params:
       gamma: "scale"
-      n_components: 512
+      n_components: 256
       C: 1.5
       max_iter: 500
 
