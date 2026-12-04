@@ -35,16 +35,16 @@
 - [x] Create `notebooks/01_dataset_exploration_and_prep.ipynb` for Kaggle execution
 - [x] **User Action:** Run `01_dataset_exploration_and_prep.ipynb` on Kaggle and verify outputs (`562/120/121` split, max drift `1.33%`, `class_weights.json`)
 
-## Phase 4 — Traditional ML Experiments (Group A) 🔄 (In Progress)
-- [ ] Implement `src/data/features.py` (30-dim spectral, index, spatial context, and Gabor/local texture feature extractor)
-- [ ] Implement stratified training pixel sampler strictly from the `562` train tiles (`300k` balanced pixels + `60k` SVM subset)
-- [ ] Implement `src/models/traditional_ml.py` (Random Forest, XGBoost GPU `hist`, RBF-SVM + Nyström-SVM)
-- [ ] Implement dense tiled pixel-wise test inference on all `121` full `2448×2448` test tiles
-- [ ] Implement shared `src/evaluation/metrics.py` & `src/evaluation/registry.py`
-- [ ] Create `notebooks/02_traditional_ml.ipynb`
-- [ ] **User Action:** Run `02_traditional_ml.ipynb` on Kaggle and review ML-01..ML-03 test metrics
+## Phase 4 — Traditional ML Experiments (Group A) ✅
+- [x] Implement `src/data/features.py` (30-dim spectral, index, spatial context, and Gabor/local texture feature extractor)
+- [x] Implement stratified training pixel sampler strictly from the `562` train tiles (`300k` balanced pixels + `60k` SVM subset)
+- [x] Implement `src/models/traditional_ml.py` (Random Forest, XGBoost GPU `hist`, RBF-SVM + Nyström-SVM)
+- [x] Implement dense tiled pixel-wise test inference on all `121` full `2448×2448` test tiles (`724,914,495` valid test pixels)
+- [x] Implement shared `src/evaluation/metrics.py` & `src/evaluation/registry.py`
+- [x] Create `notebooks/02_traditional_ml.ipynb`
+- [x] **User Action:** Run `02_traditional_ml.ipynb` on Kaggle and verify ML-01..ML-03 test metrics (`XGBoost` best at `0.3566` 6-cls mIoU / `0.4007` 5-cls mIoU)
 
-## Phase 5 — Deep Learning Experiments (Group B) ⏳
+## Phase 5 — Deep Learning Experiments (Group B) ⏳ (Waiting for Command)
 - [ ] Implement `src/training/losses.py` (Weighted Cross-Entropy + Multi-Class Dice Loss with `ignore_index=255`)
 - [ ] Implement `src/training/engine.py` (AMP training loop, cosine warmup scheduler, early stopping, `last_checkpoint.pth` resume, `best_model.pth` saving)
 - [ ] Implement sliding-window full-tile (`2448×2448`) validation & test evaluator with probability overlap averaging
