@@ -1,0 +1,38 @@
+loss:
+  ce_weight: 0.5
+  dice_weight: 0.5
+
+training_defaults:
+  batch_size: 8
+  grad_accum_steps: 2        # Effective batch size = 16
+  num_workers: 2
+  epochs: 35
+  warmup_epochs: 3
+  early_stopping_patience: 8
+  lr: 3.0e-4
+  weight_decay: 1.0e-4
+  max_grad_norm: 1.0
+  amp: true
+  eval_batch_size: 16
+
+models:
+  dl_03_deeplabv3plus:
+    exp_id: "dl_03_deeplabv3plus_resnet50_seed42"
+    architecture: "deeplabv3plus"
+    display_name: "DeepLabV3+"
+    backbone: "resnet50"
+    encoder_weights: "imagenet"
+
+  dl_02_unet:
+    exp_id: "dl_02_unet_resnet50_seed42"
+    architecture: "unet"
+    display_name: "U-Net"
+    backbone: "resnet50"
+    encoder_weights: "imagenet"
+
+  dl_01_fcn:
+    exp_id: "dl_01_fcn_resnet50_seed42"
+    architecture: "fcn"
+    display_name: "FCN-ResNet50"
+    backbone: "resnet50"
+    encoder_weights: "imagenet"

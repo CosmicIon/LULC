@@ -44,14 +44,15 @@
 - [x] Create `notebooks/02_traditional_ml.ipynb`
 - [x] **User Action:** Run `02_traditional_ml.ipynb` on Kaggle and verify ML-01..ML-03 test metrics (`XGBoost` best at `0.3566` 6-cls mIoU / `0.4007` 5-cls mIoU)
 
-## Phase 5 — Deep Learning Experiments (Group B) ⏳ (Waiting for Command)
-- [ ] Implement `src/training/losses.py` (Weighted Cross-Entropy + Multi-Class Dice Loss with `ignore_index=255`)
-- [ ] Implement `src/training/engine.py` (AMP training loop, cosine warmup scheduler, early stopping, `last_checkpoint.pth` resume, `best_model.pth` saving)
-- [ ] Implement sliding-window full-tile (`2448×2448`) validation & test evaluator with probability overlap averaging
-- [ ] Implement `src/models/cnn_models.py` (`DeepLabV3+`, `U-Net`, `FCN-ResNet50`)
-- [ ] Create `notebooks/03_deeplabv3plus.ipynb` (mandatory model first, upgraded from `balraj98`)
+## Phase 5 — Deep Learning Experiments (Group B) 🔄 (In Progress)
+- [x] Implement `src/training/losses.py` (Weighted Cross-Entropy + Multi-Class Dice Loss with `ignore_index=255`)
+- [x] Implement `src/training/engine.py` (AMP training loop, cosine warmup scheduler, early stopping, `last_checkpoint.pth` resume, `best_model.pth` saving)
+- [x] Implement sliding-window full-tile (`2448×2448`) validation & test evaluator with probability overlap averaging
+- [x] Implement `src/models/cnn_models.py` (`DeepLabV3+`, `U-Net`, `FCN-ResNet50`)
+- [x] Create `configs/deep_learning.yaml`
+- [x] Create `notebooks/03_deeplabv3plus.ipynb` (mandatory model first, upgraded from `balraj98`)
+- [x] Create `notebooks/04_unet_fcn.ipynb` (`U-Net` + `FCN-ResNet50`)
 - [ ] **User Action:** Run `03_deeplabv3plus.ipynb` on Kaggle GPU and verify checkpointing & test metrics
-- [ ] Create `notebooks/04_unet_fcn.ipynb` (`U-Net` + `FCN-ResNet50`)
 - [ ] **User Action:** Run `04_unet_fcn.ipynb` on Kaggle GPU and log results
 
 ## Phase 6 — Transformer Experiments (Group C) ⏳
