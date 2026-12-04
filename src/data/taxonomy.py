@@ -67,16 +67,14 @@ def rgb_mask_to_id(mask_rgb: np.ndarray, strict: bool = True) -> np.ndarray:
     rgb = mask_rgb.astype(np.uint32, copy=False)
     packed = (rgb[:, :, 0] << 16) | (rgb[:, :, 1] << 8) | rgb[:, :, 2]
 
-    out = np.full(packed.shape, IGNORE_INDEX, dtype=np.uint8)
-    matched = np.zeros(packed.shape, dtype=bool)
+    out = np.full(packed.shape, 254, dtype=np.uint8)
     for key, cls_id in _PACKED_TO_ID.items():
         m = packed == key
         if np.any(m):
             out[m] = cls_id
-            matched |= m
 
-    if strict and not np.all(matched):
-        bad_vals = np.unique(packed[~matched])
+    if strict and np.any(out == 254):
+        bad_vals = np.unique(packed[out == 254])
         bad_rgbs = [((v >> 16) & 255, (v >> 8) & 255, v & 255) for v in bad_vals[:5]]
         raise ValueError(f"Found unmapped RGB colors in mask: {bad_rgbs}")
 
@@ -92,15 +90,13 @@ def id_mask_to_rgb(mask_id: np.ndarray) -> np.ndarray:
 
 def compute_class_pixel_counts(mask_id: np.ndarray) -> np.ndarray:
     """Return pixel counts of length 7: [cls0..cls5, unknown(255)]."""
+    bc = np.bincount(mask_id.ravel(), minlength=256)
     counts = np.zeros(NUM_CLASSES + 1, dtype=np.int64)
-    vals, cnts = np.unique(mask_id, return_counts=True)
-    for v, c in zip(vals, cnts):
-        if 0 <= int(v) < NUM_CLASSES:
-            counts[int(v)] = int(c)
-        elif int(v) == IGNORE_INDEX:
-            counts[NUM_CLASSES] = int(c)
-        else:
-            raise ValueError(f"Unexpected mask class ID: {v}")
+    counts[:NUM_CLASSES] = bc[:NUM_CLASSES]
+    counts[NUM_CLASSES] = bc[IGNORE_INDEX]
+    if int(counts.sum()) != mask_id.size:
+        bad = [i for i in range(256) if bc[i] > 0 and i >= NUM_CLASSES and i != IGNORE_INDEX]
+        raise ValueError(f"Unexpected mask class IDs: {bad}")
     return counts
 
 

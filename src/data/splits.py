@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Dict, Tuple
 
@@ -45,62 +46,97 @@ def scan_labeled_metadata(dataset_root: str | Path) -> pd.DataFrame:
     return labeled[["image_id", "sat_image_path", "mask_path"]].sort_values("image_id").reset_index(drop=True)
 
 
+def _scan_single_mask(
+    row_tuple: Tuple[int, str, str],
+    root: Path,
+    minority_threshold: float,
+) -> Dict[str, object]:
+    image_id, sat_rel, mask_rel = row_tuple
+    mask_path = root / mask_rel
+    bgr = cv2.imread(str(mask_path), cv2.IMREAD_COLOR)
+    if bgr is None:
+        raise IOError(f"Failed to read mask image: {mask_path}")
+    rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+    mask_id = rgb_mask_to_id(rgb, strict=True)
+    counts = compute_class_pixel_counts(mask_id)
+
+    valid_counts = counts[:NUM_CLASSES]
+    valid_total = int(valid_counts.sum())
+    unknown_cnt = int(counts[NUM_CLASSES])
+    fracs = valid_counts / max(valid_total, 1)
+
+    dominant_cls = int(np.argmax(valid_counts))
+    has_water = int(fracs[4] >= minority_threshold)   # class 4: Water
+    has_forest = int(fracs[3] >= minority_threshold)  # class 3: Forest
+    stratum = f"d{dominant_cls}_w{has_water}_f{has_forest}"
+
+    rec: Dict[str, object] = {
+        "image_id": int(image_id),
+        "sat_image_path": sat_rel,
+        "mask_path": mask_rel,
+        "dominant_class": dominant_cls,
+        "dominant_name": CLASS_NAMES[dominant_cls],
+        "has_water": has_water,
+        "has_forest": has_forest,
+        "stratum_raw": stratum,
+        "valid_pixels": valid_total,
+        "unknown_pixels": unknown_cnt,
+    }
+    for cid, cname in enumerate(CLASS_NAMES):
+        slug = cname.lower().replace(" ", "_")
+        rec[f"px_{slug}"] = int(valid_counts[cid])
+        rec[f"frac_{slug}"] = float(fracs[cid])
+    return rec
+
+
+def _merge_small_strata(series: pd.Series, min_count: int) -> pd.Series:
+    """Guarantee every stratum has at least `min_count` members for StratifiedShuffleSplit."""
+    s = series.copy()
+    counts = s.value_counts()
+    small = counts[counts < min_count].index
+    if len(small) == 0:
+        return s
+
+    s = s.where(~s.isin(small), "rare")
+    rare_cnt = int((s == "rare").sum())
+    if 0 < rare_cnt < min_count:
+        non_rare_counts = s[s != "rare"].value_counts()
+        if len(non_rare_counts) > 0:
+            s = s.replace("rare", non_rare_counts.index[0])
+    return s
+
+
 def compute_image_class_stats(
     labeled_df: pd.DataFrame,
     dataset_root: str | Path,
     minority_threshold: float = 0.005,
+    max_workers: int = 4,
 ) -> pd.DataFrame:
     """Compute per-tile class pixel counts and composite stratification key."""
     root = Path(dataset_root)
-    records = []
+    tasks = [
+        (int(r["image_id"]), str(r["sat_image_path"]), str(r["mask_path"]))
+        for _, r in labeled_df.iterrows()
+    ]
 
-    for _, row in tqdm(labeled_df.iterrows(), total=len(labeled_df), desc="Scanning masks"):
-        mask_path = root / str(row["mask_path"])
-        bgr = cv2.imread(str(mask_path), cv2.IMREAD_COLOR)
-        if bgr is None:
-            raise IOError(f"Failed to read mask image: {mask_path}")
-        rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
-        mask_id = rgb_mask_to_id(rgb, strict=True)
-        counts = compute_class_pixel_counts(mask_id)
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        records = list(
+            tqdm(
+                pool.map(lambda t: _scan_single_mask(t, root, minority_threshold), tasks),
+                total=len(tasks),
+                desc="Scanning masks",
+            )
+        )
 
-        valid_counts = counts[:NUM_CLASSES]
-        valid_total = int(valid_counts.sum())
-        unknown_cnt = int(counts[NUM_CLASSES])
-        fracs = valid_counts / max(valid_total, 1)
+    stats_df = pd.DataFrame(records).sort_values("image_id").reset_index(drop=True)
 
-        dominant_cls = int(np.argmax(valid_counts))
-        has_water = int(fracs[4] >= minority_threshold)   # class 4: Water
-        has_forest = int(fracs[3] >= minority_threshold)  # class 3: Forest
-        stratum = f"d{dominant_cls}_w{has_water}_f{has_forest}"
-
-        rec: Dict[str, object] = {
-            "image_id": int(row["image_id"]),
-            "sat_image_path": str(row["sat_image_path"]),
-            "mask_path": str(row["mask_path"]),
-            "dominant_class": dominant_cls,
-            "dominant_name": CLASS_NAMES[dominant_cls],
-            "has_water": has_water,
-            "has_forest": has_forest,
-            "stratum_raw": stratum,
-            "valid_pixels": valid_total,
-            "unknown_pixels": unknown_cnt,
-        }
-        for cid, cname in enumerate(CLASS_NAMES):
-            slug = cname.lower().replace(" ", "_")
-            rec[f"px_{slug}"] = int(valid_counts[cid])
-            rec[f"frac_{slug}"] = float(fracs[cid])
-        records.append(rec)
-
-    stats_df = pd.DataFrame(records)
-
-    # Collapse rare strata (< 3 tiles) into dominant class, and ultra-rare (< 3) into 'rare'
+    # Collapse rare strata (< 4 tiles) into dominant class, then guarantee min_count >= 4
     stratum_counts = stats_df["stratum_raw"].value_counts()
     collapsed = stats_df["stratum_raw"].where(
-        stats_df["stratum_raw"].map(stratum_counts) >= 3,
+        stats_df["stratum_raw"].map(stratum_counts) >= 4,
         "d" + stats_df["dominant_class"].astype(str),
     )
-    dom_counts = collapsed.value_counts()
-    stats_df["stratum"] = collapsed.where(collapsed.map(dom_counts) >= 3, "rare")
+    stats_df["stratum"] = _merge_small_strata(collapsed, min_count=4)
     return stats_df
 
 
@@ -128,13 +164,7 @@ def create_stratified_splits(
 
     # Stage 2: split holdout into val vs test
     holdout_df = stats_df.iloc[holdout_idx].copy()
-    holdout_strata = holdout_df["stratum"]
-    h_counts = holdout_strata.value_counts()
-    holdout_strata_safe = holdout_strata.where(holdout_strata.map(h_counts) >= 2, "rare")
-    if (holdout_strata_safe == "rare").sum() == 1:
-        # Merge single rare sample with largest stratum to keep StratifiedShuffleSplit valid
-        largest_stratum = holdout_strata_safe.value_counts().index[0]
-        holdout_strata_safe = holdout_strata_safe.replace("rare", largest_stratum)
+    holdout_strata_safe = _merge_small_strata(holdout_df["stratum"], min_count=2)
 
     test_frac_of_holdout = test_ratio / holdout_ratio
     sss2 = StratifiedShuffleSplit(n_splits=1, test_size=test_frac_of_holdout, random_state=seed)
