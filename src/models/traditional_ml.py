@@ -54,6 +54,10 @@ def build_ml_model(model_key: str, params: Dict[str, Any], seed: int = 42, use_g
         return Pipeline([("scaler", StandardScaler()), ("clf", clf)])
 
     if model_key == "svm_nystrom":
+        gamma_val = params.get("gamma", None)
+        if isinstance(gamma_val, str):
+            # After StandardScaler (unit variance), Nystroem gamma=None (1/n_features) equals 'scale'
+            gamma_val = None
         return Pipeline(
             [
                 ("scaler", StandardScaler()),
@@ -61,8 +65,8 @@ def build_ml_model(model_key: str, params: Dict[str, Any], seed: int = 42, use_g
                     "nystroem",
                     Nystroem(
                         kernel="rbf",
-                        gamma=params.get("gamma", "scale"),
-                        n_components=params.get("n_components", 512),
+                        gamma=gamma_val,
+                        n_components=params.get("n_components", 256),
                         random_state=seed,
                     ),
                 ),

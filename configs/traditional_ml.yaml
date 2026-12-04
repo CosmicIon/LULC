@@ -37,7 +37,7 @@ models:
     backbone: "30-dim Spectral+Spatial+Texture"
     eval_stride: 2  # Predict on 1224x1224 subgrid of 2448x2448 features, nearest-upsample to 2448x2448
     params:
-      gamma: "scale"
+      gamma: null  # Defaults to 1/n_features (equivalent to 'scale' after StandardScaler)
       n_components: 256
       C: 1.5
       max_iter: 500
