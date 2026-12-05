@@ -44,7 +44,7 @@
 - [x] Create `notebooks/02_traditional_ml.ipynb`
 - [x] **User Action:** Run `02_traditional_ml.ipynb` on Kaggle and verify ML-01..ML-03 test metrics (`XGBoost` best at `0.3566` 6-cls mIoU / `0.4007` 5-cls mIoU)
 
-## Phase 5 — Deep Learning Experiments (Group B) 🔄 (DL-03 Done, DL-01/02 Running)
+## Phase 5 — Deep Learning Experiments (Group B) 🔄 (DL-03 & DL-02 Done, DL-01 Partial 3 Epochs)
 - [x] Implement `src/training/losses.py` (Weighted Cross-Entropy + Multi-Class Dice Loss with `ignore_index=255`)
 - [x] Implement `src/training/engine.py` (AMP training loop, cosine warmup scheduler, early stopping, `last_checkpoint.pth` resume, `best_model.pth` saving, 2×GPU `DataParallel` support)
 - [x] Implement sliding-window full-tile (`2448×2448`) validation & test evaluator with probability overlap averaging
@@ -53,7 +53,8 @@
 - [x] Create `notebooks/03_deeplabv3plus.ipynb` (mandatory model first, upgraded from `balraj98`)
 - [x] Create `notebooks/04_unet_fcn.ipynb` (`U-Net` + `FCN-ResNet50`)
 - [x] **User Action:** Run `03_deeplabv3plus.ipynb` on Kaggle GPU (`Test OA=88.37%`, `mIoU 6-cls=0.7396`, `mIoU 5-cls=0.7965`, `Macro F1=0.8425`)
-- [ ] **User Action:** Finish running `04_unet_fcn.ipynb` on Kaggle GPU and upload results zip
+- [x] **User Action:** Complete `U-Net (ResNet50)` in `04_unet_fcn.ipynb` (`Test OA=87.63%`, `mIoU 6-cls=0.7201`, `mIoU 5-cls=0.7828`, `Macro F1=0.8271`)
+- [ ] **Optional / Pending:** Resume or evaluate `FCN-ResNet50` (`dl_01_fcn`, currently paused after 3 epochs with `val_mIoU=0.6537` due to dilated `output_stride=8` compute time; `test_metrics.json` pending)
 
 ## Phase 6 — Transformer Experiments (Group C) 🔄 (In Progress)
 - [x] Upgrade `src/training/engine.py` and `src/data/dataset.py` for Kaggle `2× T4` multi-GPU `DataParallel` + `persistent_workers`
