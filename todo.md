@@ -44,18 +44,25 @@
 - [x] Create `notebooks/02_traditional_ml.ipynb`
 - [x] **User Action:** Run `02_traditional_ml.ipynb` on Kaggle and verify ML-01..ML-03 test metrics (`XGBoost` best at `0.3566` 6-cls mIoU / `0.4007` 5-cls mIoU)
 
-## Phase 5 — Deep Learning Experiments (Group B) 🔄 (In Progress)
+## Phase 5 — Deep Learning Experiments (Group B) 🔄 (DL-03 Done, DL-01/02 Running)
 - [x] Implement `src/training/losses.py` (Weighted Cross-Entropy + Multi-Class Dice Loss with `ignore_index=255`)
-- [x] Implement `src/training/engine.py` (AMP training loop, cosine warmup scheduler, early stopping, `last_checkpoint.pth` resume, `best_model.pth` saving)
+- [x] Implement `src/training/engine.py` (AMP training loop, cosine warmup scheduler, early stopping, `last_checkpoint.pth` resume, `best_model.pth` saving, 2×GPU `DataParallel` support)
 - [x] Implement sliding-window full-tile (`2448×2448`) validation & test evaluator with probability overlap averaging
 - [x] Implement `src/models/cnn_models.py` (`DeepLabV3+`, `U-Net`, `FCN-ResNet50`)
 - [x] Create `configs/deep_learning.yaml`
 - [x] Create `notebooks/03_deeplabv3plus.ipynb` (mandatory model first, upgraded from `balraj98`)
 - [x] Create `notebooks/04_unet_fcn.ipynb` (`U-Net` + `FCN-ResNet50`)
-- [ ] **User Action:** Run `03_deeplabv3plus.ipynb` on Kaggle GPU and verify checkpointing & test metrics
-- [ ] **User Action:** Run `04_unet_fcn.ipynb` on Kaggle GPU and log results
+- [x] **User Action:** Run `03_deeplabv3plus.ipynb` on Kaggle GPU (`Test OA=88.37%`, `mIoU 6-cls=0.7396`, `mIoU 5-cls=0.7965`, `Macro F1=0.8425`)
+- [ ] **User Action:** Finish running `04_unet_fcn.ipynb` on Kaggle GPU and upload results zip
 
-## Phase 6 — Transformer Experiments (Group C) ⏳
+## Phase 6 — Transformer Experiments (Group C) 🔄 (In Progress)
+- [x] Upgrade `src/training/engine.py` and `src/data/dataset.py` for Kaggle `2× T4` multi-GPU `DataParallel` + `persistent_workers`
+- [x] Implement `src/models/transformer_models.py` (`SegFormer nvidia/mit-b2` & `Swin-UPerNet openmmlab/upernet-swin-tiny`)
+- [x] Create `configs/transformers.yaml`
+- [x] Create `notebooks/05_segformer.ipynb` (Priority 1 Transformer, `2× T4`)
+- [x] Create `notebooks/06_swin_upernet.ipynb` (Priority 2 Transformer, `2× T4`)
+- [ ] **User Action:** Run `05_segformer.ipynb` on Kaggle `GPU T4 x2` and upload `phase6_tr01_segformer_results.zip`
+- [ ] **User Action:** Run `06_swin_upernet.ipynb` on Kaggle `GPU T4 x2` and upload `phase6_tr02_swin_results.zip`
 - [ ] Implement `src/models/transformer_models.py` (`SegFormer mit-b2`, `Swin-UPerNet swin-tiny` with logit upsampling & ImageNet-1k encoder init)
 - [ ] Create `notebooks/05_segformer.ipynb` (Priority 1 Transformer)
 - [ ] **User Action:** Run `05_segformer.ipynb` on Kaggle GPU and log results

@@ -1,0 +1,33 @@
+loss:
+  ce_weight: 0.5
+  dice_weight: 0.5
+
+training_defaults:
+  batch_size: 16              # Splits cleanly 8 + 8 across Kaggle 2x T4 GPUs via DataParallel
+  grad_accum_steps: 1         # Effective batch size = 16 (matches Group B CNNs)
+  num_workers: 4
+  epochs: 30
+  warmup_epochs: 2
+  early_stopping_patience: 7
+  lr: 6.0e-5                  # Standard Transformer AdamW learning rate
+  weight_decay: 1.0e-2
+  max_grad_norm: 1.0
+  amp: true
+  eval_batch_size: 32         # Splits 16 + 16 across 2x T4 during sliding-window inference
+
+models:
+  tr_01_segformer:
+    exp_id: "tr_01_segformer_mitb2_seed42"
+    architecture: "segformer"
+    display_name: "SegFormer"
+    backbone: "nvidia/mit-b2"
+    pretrained_name: "nvidia/mit-b2"
+    pretraining_source: "ImageNet-1k encoder + fresh 6-class All-MLP head"
+
+  tr_02_swin_upernet:
+    exp_id: "tr_02_swin_upernet_tiny_seed42"
+    architecture: "swin_upernet"
+    display_name: "Swin-UPerNet"
+    backbone: "swin-tiny (openmmlab/upernet-swin-tiny)"
+    pretrained_name: "openmmlab/upernet-swin-tiny"
+    pretraining_source: "ADE20K UPerNet Swin-Tiny adapted to 6 classes"

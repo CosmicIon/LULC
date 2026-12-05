@@ -121,29 +121,34 @@ def build_dataloaders(
     val_ds = DeepGlobeTileDataset(val_df, tiles_root=tiles_root, transform=get_eval_transforms())
     test_ds = DeepGlobeTileDataset(test_df, tiles_root=tiles_root, transform=get_eval_transforms())
 
+    loader_kwargs = {
+        "num_workers": num_workers,
+        "pin_memory": pin_memory,
+        "persistent_workers": (num_workers > 0),
+    }
+    if num_workers > 0:
+        loader_kwargs["prefetch_factor"] = 2
+
     return {
         "train": DataLoader(
             train_ds,
             batch_size=batch_size,
             shuffle=True,
-            num_workers=num_workers,
-            pin_memory=pin_memory,
             drop_last=True,
+            **loader_kwargs,
         ),
         "val": DataLoader(
             val_ds,
             batch_size=batch_size,
             shuffle=False,
-            num_workers=num_workers,
-            pin_memory=pin_memory,
             drop_last=False,
+            **loader_kwargs,
         ),
         "test": DataLoader(
             test_ds,
             batch_size=batch_size,
             shuffle=False,
-            num_workers=num_workers,
-            pin_memory=pin_memory,
             drop_last=False,
+            **loader_kwargs,
         ),
     }

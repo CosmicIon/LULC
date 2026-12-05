@@ -205,25 +205,38 @@ def train_segmentation_model(
     train_cfg: Dict[str, Any],
     device: torch.device,
     resume: bool = True,
+    use_multi_gpu: bool = True,
 ) -> Tuple[Path, List[Dict[str, Any]], float, float]:
-    """Train a PyTorch segmentation model with AMP, cosine warmup, resume, and early stopping."""
+    """Train a PyTorch segmentation model with AMP, DataParallel (if >1 GPU), cosine warmup, and resume."""
     loaders = build_dataloaders(
         tiles_manifest_csv=tiles_root / "tiles_manifest.csv",
         tiles_root=tiles_root,
         batch_size=int(train_cfg["batch_size"]),
-        num_workers=int(train_cfg.get("num_workers", 2)),
+        num_workers=int(train_cfg.get("num_workers", 4)),
         pin_memory=(device.type == "cuda"),
     )
 
-    model = model.to(device)
+    raw_model = model.module if isinstance(model, nn.DataParallel) else model
+    raw_model = raw_model.to(device)
+
+    best_ckpt = tracker.ckpt_dir / "best_model.pth"
+    last_ckpt = tracker.ckpt_dir / "last_checkpoint.pth"
+
     epochs = int(train_cfg["epochs"])
     grad_accum = int(train_cfg.get("grad_accum_steps", 1))
     use_amp = bool(train_cfg.get("amp", True))
     patience = int(train_cfg.get("early_stopping_patience", 8))
     max_grad_norm = float(train_cfg.get("max_grad_norm", 1.0))
 
+    n_gpus = torch.cuda.device_count() if device.type == "cuda" else 0
+    if use_multi_gpu and n_gpus > 1:
+        train_model: nn.Module = nn.DataParallel(raw_model)
+        print(f"[{tracker.exp_id}] Multi-GPU DataParallel enabled across {n_gpus} GPUs!")
+    else:
+        train_model = raw_model
+
     optimizer = torch.optim.AdamW(
-        model.parameters(),
+        raw_model.parameters(),
         lr=float(train_cfg["lr"]),
         weight_decay=float(train_cfg.get("weight_decay", 1e-4)),
     )
@@ -234,9 +247,6 @@ def train_segmentation_model(
     )
     scaler = _make_scaler(device, enabled=use_amp)
 
-    best_ckpt = tracker.ckpt_dir / "best_model.pth"
-    last_ckpt = tracker.ckpt_dir / "last_checkpoint.pth"
-
     start_epoch = 0
     best_val_miou = -1.0
     epochs_no_improve = 0
@@ -245,7 +255,8 @@ def train_segmentation_model(
 
     if resume and last_ckpt.exists():
         ckpt = torch.load(last_ckpt, map_location=device, weights_only=False)
-        model.load_state_dict(ckpt["model_state_dict"])
+        state = {k.replace("module.", "", 1): v for k, v in ckpt["model_state_dict"].items()}
+        raw_model.load_state_dict(state)
         optimizer.load_state_dict(ckpt["optimizer_state_dict"])
         scheduler.load_state_dict(ckpt["scheduler_state_dict"])
         scaler.load_state_dict(ckpt["scaler_state_dict"])
@@ -260,7 +271,8 @@ def train_segmentation_model(
         )
 
     if device.type == "cuda":
-        torch.cuda.reset_peak_memory_stats(device)
+        for gpu_idx in range(max(n_gpus, 1)):
+            torch.cuda.reset_peak_memory_stats(gpu_idx)
 
     session_t0 = time.perf_counter()
     for epoch in range(start_epoch, epochs):
@@ -268,7 +280,7 @@ def train_segmentation_model(
         current_lr = optimizer.param_groups[0]["lr"]
 
         train_loss = _train_one_epoch(
-            model=model,
+            model=train_model,
             loader=loaders["train"],
             optimizer=optimizer,
             loss_fn=loss_fn,
@@ -279,7 +291,7 @@ def train_segmentation_model(
             max_grad_norm=max_grad_norm,
         )
         val_loss, val_metrics = _validate_one_epoch(
-            model=model,
+            model=train_model,
             loader=loaders["val"],
             loss_fn=loss_fn,
             device=device,
@@ -313,7 +325,7 @@ def train_segmentation_model(
                 {
                     "epoch": epoch,
                     "best_val_miou": best_val_miou,
-                    "model_state_dict": model.state_dict(),
+                    "model_state_dict": raw_model.state_dict(),
                 },
                 best_ckpt,
             )
@@ -327,7 +339,7 @@ def train_segmentation_model(
                 "best_val_miou": best_val_miou,
                 "epochs_no_improve": epochs_no_improve,
                 "elapsed_train_sec": total_elapsed,
-                "model_state_dict": model.state_dict(),
+                "model_state_dict": raw_model.state_dict(),
                 "optimizer_state_dict": optimizer.state_dict(),
                 "scheduler_state_dict": scheduler.state_dict(),
                 "scaler_state_dict": scaler.state_dict(),
@@ -349,7 +361,7 @@ def train_segmentation_model(
 
     total_train_sec = prior_train_sec + (time.perf_counter() - session_t0)
     peak_vram_mb = (
-        torch.cuda.max_memory_allocated(device) / (1024.0 * 1024.0)
+        max(torch.cuda.max_memory_allocated(i) for i in range(max(n_gpus, 1))) / (1024.0 * 1024.0)
         if device.type == "cuda"
         else 0.0
     )
@@ -379,12 +391,18 @@ def evaluate_full_tiles_sliding_window(
     use_amp: bool = True,
     sample_save_dir: Optional[Path] = None,
     sample_image_ids: Optional[List[int]] = None,
+    use_multi_gpu: bool = True,
 ) -> Tuple[Dict[str, Any], float]:
     """Evaluate best checkpoint on full 2448x2448 tiles with overlapping softmax averaging."""
+    raw_model = model.module if isinstance(model, nn.DataParallel) else model
     ckpt = torch.load(best_ckpt_path, map_location=device, weights_only=False)
-    model.load_state_dict(ckpt["model_state_dict"])
-    model = model.to(device)
-    model.eval()
+    state = {k.replace("module.", "", 1): v for k, v in ckpt["model_state_dict"].items()}
+    raw_model.load_state_dict(state)
+    raw_model = raw_model.to(device)
+
+    n_gpus = torch.cuda.device_count() if device.type == "cuda" else 0
+    eval_model: nn.Module = nn.DataParallel(raw_model) if (use_multi_gpu and n_gpus > 1) else raw_model
+    eval_model.eval()
 
     sub_df = splits_df[splits_df["split"] == split_name].reset_index(drop=True)
     root = Path(dataset_root)
@@ -419,7 +437,7 @@ def evaluate_full_tiles_sliding_window(
                 dim=0,
             )
             with _autocast_ctx(device, use_amp):
-                logits = model(patches)
+                logits = eval_model(patches)
             probs = F.softmax(logits.float(), dim=1)
 
             for b_idx, (y0, x0) in enumerate(batch_coords):

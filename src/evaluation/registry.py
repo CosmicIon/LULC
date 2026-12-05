@@ -152,6 +152,52 @@ def load_registry(outputs_dir: str | Path) -> pd.DataFrame:
     return pd.read_csv(path)
 
 
+def rebuild_registry(outputs_dir: str | Path) -> pd.DataFrame:
+    """Rebuild experiment_registry.csv from all outputs/experiments/*/test_metrics.json files."""
+    out_root = Path(outputs_dir)
+    exp_root = out_root / "experiments"
+    rows: List[Dict[str, Any]] = []
+
+    for json_path in sorted(exp_root.glob("*/test_metrics.json")):
+        payload = json.loads(json_path.read_text(encoding="utf-8"))
+        tm = payload["test_metrics"]
+        vm = payload.get("val_metrics") or {}
+        eff = payload.get("efficiency") or {}
+
+        row: Dict[str, Any] = {
+            "exp_id": payload["exp_id"],
+            "group": payload["group"],
+            "architecture": payload["architecture"],
+            "backbone": payload["backbone"],
+            "seed": int(payload.get("seed", 42)),
+            "val_miou_6cls": float(vm["miou_6cls"]) if "miou_6cls" in vm else np.nan,
+            "test_oa": float(tm["overall_accuracy"]),
+            "test_macro_precision_6cls": float(tm["macro_precision_6cls"]),
+            "test_macro_recall_6cls": float(tm["macro_recall_6cls"]),
+            "test_macro_f1_6cls": float(tm["macro_f1_6cls"]),
+            "test_miou_6cls": float(tm["miou_6cls"]),
+            "test_mean_dice_6cls": float(tm["mean_dice_6cls"]),
+            "test_macro_f1_5cls": float(tm["macro_f1_5cls_synopsis"]),
+            "test_miou_5cls": float(tm["miou_5cls_synopsis"]),
+            "train_time_sec": float(eff.get("train_time_sec", np.nan)),
+            "infer_sec_per_tile": float(eff.get("infer_sec_per_tile", np.nan)),
+            "num_params": int(eff.get("num_params", 0)),
+            "model_size_mb": float(eff.get("model_size_mb", np.nan)),
+            "peak_gpu_mem_mb": float(eff.get("peak_gpu_mem_mb", np.nan)),
+        }
+        for cname in CLASS_NAMES:
+            slug = cname.lower().replace(" ", "_")
+            row[f"iou_{slug}"] = float(tm["per_class_iou"][cname])
+            row[f"f1_{slug}"] = float(tm["per_class_f1"][cname])
+        rows.append(row)
+
+    reg_df = pd.DataFrame(rows)
+    reg_csv = out_root / "metrics" / "experiment_registry.csv"
+    reg_csv.parent.mkdir(parents=True, exist_ok=True)
+    reg_df.to_csv(reg_csv, index=False)
+    return reg_df
+
+
 def save_prediction_overlay(
     image_rgb: np.ndarray,
     gt_mask_id: np.ndarray,
