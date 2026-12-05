@@ -4,11 +4,8 @@ from __future__ import annotations
 
 from typing import Dict
 
-import segmentation_models_pytorch as smp
 import torch
 import torch.nn as nn
-from torchvision.models import ResNet50_Weights
-from torchvision.models.segmentation import fcn_resnet50
 
 from src.data.taxonomy import NUM_CLASSES
 
@@ -35,6 +32,8 @@ def build_cnn_model(
     arch = architecture.lower()
 
     if arch in ("deeplabv3plus", "deeplabv3+"):
+        import segmentation_models_pytorch as smp
+
         return smp.DeepLabV3Plus(
             encoder_name=backbone,
             encoder_weights=encoder_weights,
@@ -44,6 +43,8 @@ def build_cnn_model(
         )
 
     if arch in ("unet", "u-net"):
+        import segmentation_models_pytorch as smp
+
         return smp.Unet(
             encoder_name=backbone,
             encoder_weights=encoder_weights,
@@ -53,6 +54,9 @@ def build_cnn_model(
         )
 
     if arch in ("fcn", "fcn_resnet50"):
+        from torchvision.models import ResNet50_Weights
+        from torchvision.models.segmentation import fcn_resnet50
+
         if backbone != "resnet50":
             raise ValueError(f"torchvision fcn_resnet50 supports backbone='resnet50', got {backbone}")
         # Strictly ImageNet-1k pretrained backbone (no COCO segmentation weights) for fair comparison
