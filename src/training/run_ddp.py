@@ -19,7 +19,7 @@ from tqdm import tqdm
 
 from src.data import DeepGlobeTileDataset, get_eval_transforms, get_train_transforms, load_splits
 from src.evaluation import ExperimentTracker, SegmentationEvaluator
-from src.models.cnn_models import count_torch_parameters
+from src.models.cnn_models import build_cnn_model, count_torch_parameters
 from src.models.transformer_models import build_transformer_model
 from src.training.engine import (
     _autocast_ctx,
@@ -36,7 +36,11 @@ def main() -> None:
     parser.add_argument("--config", type=str, required=True)
     parser.add_argument("--base-config", type=str, default="configs/base.yaml")
     parser.add_argument("--model-key", type=str, required=True)
+    parser.add_argument("--group", type=str, default="C_Transformer")
     parser.add_argument("--tiles-dir", type=str, required=True)
+    parser.add_argument("--batch-size", type=int, default=None)
+    parser.add_argument("--grad-accum", type=int, default=None)
+    parser.add_argument("--num-workers", type=int, default=None)
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
 
@@ -52,36 +56,48 @@ def main() -> None:
     is_main = local_rank == 0
 
     cfg = load_config(args.base_config)
-    tr_cfg = load_config(args.config)
+    exp_cfg = load_config(args.config)
     seed = int(cfg["project"]["seed"])
     seed_everything(seed + local_rank)
 
     paths = resolve_paths(cfg, repo_root=Path("."))
-    model_cfg = tr_cfg["models"][args.model_key]
-    train_cfg = dict(tr_cfg["training_defaults"])
+    model_cfg = exp_cfg["models"][args.model_key]
+    train_cfg = dict(exp_cfg["training_defaults"])
+    if args.batch_size is not None:
+        train_cfg["batch_size"] = args.batch_size
+    if args.grad_accum is not None:
+        train_cfg["grad_accum_steps"] = args.grad_accum
+    if args.num_workers is not None:
+        train_cfg["num_workers"] = args.num_workers
     exp_id = model_cfg["exp_id"]
 
-    # Rank 0 downloads HuggingFace checkpoint first so rank 1 reads cleanly from cache
-    if is_main:
-        model = build_transformer_model(
+    def _create_model() -> torch.nn.Module:
+        if args.group == "B_Deep_Learning_CNN":
+            return build_cnn_model(
+                architecture=model_cfg["architecture"],
+                backbone=model_cfg["backbone"],
+                num_classes=cfg["taxonomy"]["num_classes"],
+                encoder_weights=model_cfg.get("encoder_weights", "imagenet"),
+            )
+        return build_transformer_model(
             architecture=model_cfg["architecture"],
             pretrained_name=model_cfg["pretrained_name"],
             num_classes=cfg["taxonomy"]["num_classes"],
         )
+
+    # Rank 0 downloads pretrained weights first so rank 1 reads cleanly from cache
+    if is_main:
+        model = _create_model()
     if is_dist:
         dist.barrier()
     if not is_main:
-        model = build_transformer_model(
-            architecture=model_cfg["architecture"],
-            pretrained_name=model_cfg["pretrained_name"],
-            num_classes=cfg["taxonomy"]["num_classes"],
-        )
+        model = _create_model()
 
     param_stats = count_torch_parameters(model)
     tracker = ExperimentTracker(
         outputs_dir=paths["outputs_dir"],
         exp_id=exp_id,
-        group="C_Transformer",
+        group=args.group,
         architecture=model_cfg["display_name"],
         backbone=model_cfg["backbone"],
         seed=seed,
@@ -91,7 +107,7 @@ def main() -> None:
             {
                 "model": model_cfg,
                 "training": train_cfg,
-                "loss": tr_cfg["loss"],
+                "loss": exp_cfg["loss"],
                 "param_stats": param_stats,
                 "num_gpus": world_size,
                 "distributed": "DDP",
@@ -141,8 +157,8 @@ def main() -> None:
     raw_model = model.to(device)
     loss_fn = build_loss_fn(
         class_weights_json=paths["class_weights_json"],
-        ce_weight=tr_cfg["loss"]["ce_weight"],
-        dice_weight=tr_cfg["loss"]["dice_weight"],
+        ce_weight=exp_cfg["loss"]["ce_weight"],
+        dice_weight=exp_cfg["loss"]["dice_weight"],
         device=device,
     )
 
@@ -152,10 +168,11 @@ def main() -> None:
     patience = int(train_cfg.get("early_stopping_patience", 7))
     max_grad_norm = float(train_cfg.get("max_grad_norm", 1.0))
 
+    default_wd = 1e-4 if args.group == "B_Deep_Learning_CNN" else 1e-2
     optimizer = torch.optim.AdamW(
         raw_model.parameters(),
         lr=float(train_cfg["lr"]),
-        weight_decay=float(train_cfg.get("weight_decay", 1e-2)),
+        weight_decay=float(train_cfg.get("weight_decay", default_wd)),
     )
     scheduler = build_warmup_cosine_scheduler(
         optimizer,
