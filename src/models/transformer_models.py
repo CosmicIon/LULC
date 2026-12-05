@@ -5,7 +5,6 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from transformers import SegformerForSemanticSegmentation, UpernetForSemanticSegmentation
 
 from src.data.taxonomy import NUM_CLASSES
 
@@ -39,6 +38,8 @@ def build_transformer_model(
     arch = architecture.lower()
 
     if arch == "segformer":
+        from transformers import SegformerForSemanticSegmentation
+
         # Default recommended checkpoint: nvidia/mit-b2 (ImageNet-1k encoder, fresh 6-class All-MLP head)
         hf_model = SegformerForSemanticSegmentation.from_pretrained(
             pretrained_name,
@@ -48,8 +49,10 @@ def build_transformer_model(
         return HuggingFaceSegWrapper(hf_model)
 
     if arch in ("swin_upernet", "upernet_swin"):
+        from transformers import UperNetForSemanticSegmentation
+
         # Default recommended checkpoint: openmmlab/upernet-swin-tiny (512x512 Swin-Tiny + UPerNet head)
-        hf_model = UpernetForSemanticSegmentation.from_pretrained(
+        hf_model = UperNetForSemanticSegmentation.from_pretrained(
             pretrained_name,
             num_labels=num_classes,
             ignore_mismatched_sizes=True,
