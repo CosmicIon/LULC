@@ -70,11 +70,11 @@
 - [ ] Create `notebooks/06_swin_upernet.ipynb` (Priority 2 Transformer)
 - [ ] **User Action:** Run `06_swin_upernet.ipynb` on Kaggle GPU and log results
 
-## Phase 7 — Model Comparison & Best Model Selection ⏳
-- [ ] Consolidate `experiment_registry.csv` across all 8+ experiments (Groups A, B, C)
-- [ ] Implement `src/visualization/comparison.py` (mIoU & F1 bar charts, per-class radar/grouped charts, loss/IoU learning curves, normalized confusion matrices, efficiency vs. mIoU Pareto plots, side-by-side prediction comparisons)
-- [ ] Create `notebooks/07_model_comparison.ipynb`
-- [ ] **User Action:** Run `07_model_comparison.ipynb` and select the best-performing model with statistical & qualitative evidence
+## Phase 7 — Model Comparison & Best Model Selection 🔄 (Visual Report Ready)
+- [x] Consolidate `experiment_registry.csv` across completed experiments (`rebuild_registry` in `src/evaluation/registry.py`)
+- [x] Implement `src/visualization/comparison.py` (overall & per-class IoU bars, Precision/Recall/F1 heatmaps, loss/mIoU curves, confusion matrix grid, efficiency vs. mIoU, multi-model classified map strips)
+- [x] Create `notebooks/07_model_comparison.ipynb` (CPU-only, auto-merges Kaggle inputs & generates `mentor_visual_report.zip`)
+- [ ] **User Action:** Run `07_model_comparison.ipynb` on Kaggle CPU (with `outputs_bundle.zip` attached) for immediate mentor figures, then re-run once Group C finishes to select the final best model
 
 ## Phase 8 — Research Paper Preparation ⏳
 - [ ] Generate publication-quality tables (Markdown & LaTeX) and 300-DPI figures from actual experimental logs
