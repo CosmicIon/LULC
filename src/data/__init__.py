@@ -1,5 +1,7 @@
 """Data loading, taxonomy mapping, splitting, tiling, and validation modules."""
 
+from importlib import import_module
+
 from src.data.taxonomy import (
     CLASS_NAMES,
     IGNORE_INDEX,
@@ -12,11 +14,31 @@ from src.data.taxonomy import (
     id_mask_to_rgb,
     rgb_mask_to_id,
 )
-from src.data.splits import create_stratified_splits, load_splits, save_splits
-from src.data.tiling import compute_grid_coordinates, tile_dataset
-from src.data.transforms import get_eval_transforms, get_train_transforms, get_vis_transforms
-from src.data.dataset import DeepGlobeFullImageDataset, DeepGlobeTileDataset, build_dataloaders
-from src.data.validation import validate_batch, validate_mask_values, validate_splits_no_leakage
+
+_LAZY_EXPORTS = {
+    "create_stratified_splits": "src.data.splits",
+    "load_splits": "src.data.splits",
+    "save_splits": "src.data.splits",
+    "compute_grid_coordinates": "src.data.tiling",
+    "tile_dataset": "src.data.tiling",
+    "get_eval_transforms": "src.data.transforms",
+    "get_train_transforms": "src.data.transforms",
+    "get_vis_transforms": "src.data.transforms",
+    "DeepGlobeFullImageDataset": "src.data.dataset",
+    "DeepGlobeTileDataset": "src.data.dataset",
+    "build_dataloaders": "src.data.dataset",
+    "validate_batch": "src.data.validation",
+    "validate_mask_values": "src.data.validation",
+    "validate_splits_no_leakage": "src.data.validation",
+}
+
+
+def __getattr__(name: str):
+    if name in _LAZY_EXPORTS:
+        mod = import_module(_LAZY_EXPORTS[name])
+        return getattr(mod, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 __all__ = [
     "CLASS_NAMES",
@@ -29,18 +51,5 @@ __all__ = [
     "compute_train_class_weights",
     "id_mask_to_rgb",
     "rgb_mask_to_id",
-    "create_stratified_splits",
-    "load_splits",
-    "save_splits",
-    "compute_grid_coordinates",
-    "tile_dataset",
-    "get_eval_transforms",
-    "get_train_transforms",
-    "get_vis_transforms",
-    "DeepGlobeFullImageDataset",
-    "DeepGlobeTileDataset",
-    "build_dataloaders",
-    "validate_batch",
-    "validate_mask_values",
-    "validate_splits_no_leakage",
+    *_LAZY_EXPORTS.keys(),
 ]

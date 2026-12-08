@@ -305,34 +305,53 @@ def plot_efficiency_vs_accuracy(
         axes[0].scatter(gdf["infer_sec_per_tile"], gdf["test_miou_6cls"], s=130, color=col, label=grp, edgecolors="black")
         axes[1].scatter(gdf["model_size_mb"], gdf["test_miou_6cls"], s=130, color=col, label=grp, edgecolors="black")
 
+    label_offsets = {
+        "dl_03_deeplabv3plus_resnet50_seed42": (8, 5),
+        "dl_02_unet_resnet50_seed42": (-35, -16),
+        "dl_01_fcn_resnet50_seed42": (8, -2),
+        "ml_02_xgb_30feat_seed42": (8, 4),
+        "ml_01_rf_30feat_seed42": (-28, 9),
+        "ml_03_svm_nystrom_30feat_seed42": (8, -6),
+        "tr_01_segformer_mitb2_seed42": (8, 7),
+        "tr_02_swin_upernet_tiny_seed42": (-15, 10),
+    }
+
     for _, row in df.iterrows():
+        off_l = label_offsets.get(row["exp_id"], (6, 4))
+        off_r = (-75, -16) if row["exp_id"] == "dl_01_fcn_resnet50_seed42" else (
+            (-85, 6) if row["exp_id"] == "dl_02_unet_resnet50_seed42" else (6, 6) if row["exp_id"] == "dl_03_deeplabv3plus_resnet50_seed42" else off_l
+        )
         axes[0].annotate(
             row["label"],
             (row["infer_sec_per_tile"], row["test_miou_6cls"]),
             textcoords="offset points",
-            xytext=(6, 4),
+            xytext=off_l,
             fontsize=8.5,
         )
         axes[1].annotate(
             row["label"],
             (row["model_size_mb"], row["test_miou_6cls"]),
             textcoords="offset points",
-            xytext=(6, 4),
+            xytext=off_r,
             fontsize=8.5,
         )
 
     axes[0].set_xscale("log")
+    axes[0].set_xlim(left=max(0.4, float(df["infer_sec_per_tile"].min()) * 0.7), right=float(df["infer_sec_per_tile"].max()) * 1.6)
+    axes[0].set_ylim(bottom=0.25, top=max(0.82, float(df["test_miou_6cls"].max()) + 0.06))
     axes[0].set_xlabel("Inference Time per 2448×2448 Tile (sec, log scale) ← Faster")
     axes[0].set_ylabel("Test mIoU (6-Class) ↑ Better")
     axes[0].set_title("Accuracy vs. Inference Latency Trade-Off")
     axes[0].grid(True, which="both", linestyle="--", alpha=0.35)
-    axes[0].legend()
+    axes[0].legend(loc="lower left")
 
+    axes[1].set_xlim(left=-8, right=float(df["model_size_mb"].max()) + 22)
+    axes[1].set_ylim(bottom=0.25, top=max(0.82, float(df["test_miou_6cls"].max()) + 0.06))
     axes[1].set_xlabel("Model Checkpoint Size (MB)")
     axes[1].set_ylabel("Test mIoU (6-Class) ↑ Better")
     axes[1].set_title("Accuracy vs. Model Size Trade-Off")
     axes[1].grid(True, linestyle="--", alpha=0.35)
-    axes[1].legend()
+    axes[1].legend(loc="lower right")
 
     plt.tight_layout()
     if save_path is not None:
